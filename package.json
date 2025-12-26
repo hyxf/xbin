@@ -1,41 +1,58 @@
 {
   "name": "@hyxf/xbin",
   "version": "0.0.2",
-  "description": "A TypeScript library",
+  "description": "A TypeScript utility library",
   "private": false,
-  "main": "dist/index.js",
-  "types": "dist/index.d.ts",
+
   "type": "module",
+
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+
+  "files": ["dist"],
+  "sideEffects": false,
+
   "author": "hyxf",
   "license": "MIT",
+
   "repository": {
     "type": "git",
     "url": "git+https://github.com/hyxf/xbin.git"
   },
-  "files": [
-    "dist"
-  ],
+
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "start": "tsx src/index.ts",
     "build": "tsc",
     "prepublishOnly": "npm run build",
     "release:patch": "npm version patch && git push && git push --tags",
-    "deploy": "npm publish --access public"
+    "deploy": "npm publish"
   },
-  "keywords": [
-    "typescript"
-  ],
+
+  "keywords": ["typescript", "library", "esm"],
+
+  "engines": {
+    "node": ">=20.0.0"
+  },
+
+  "publishConfig": {
+    "access": "public"
+  },
+
+  "dependencies": {
+    "commander": "^14.0.2",
+    "open": "^11.0.0"
+  },
+
   "devDependencies": {
     "@types/node": "^20.11.0",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
-  },
-  "engines": {
-    "node": ">=20.0.0"
-  },
-  "dependencies": {
-    "commander": "^14.0.2",
-    "open": "^11.0.0"
   }
 }
