@@ -34,15 +34,15 @@ server.close()
 
 ### 配置项
 
-| 配置项 | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `name` | `string` | 必填 | 启动日志中显示的服务器名称 |
-| `distDir` | `string` | 包内的 `dist` 目录 | 要提供的目录 |
-| `port` | `number` | `3000` | 监听端口；设为 `0` 时由操作系统分配可用端口 |
-| `host` | `string` | `127.0.0.1` | 绑定的主机或网络接口 |
-| `openBrowser` | `boolean` | `true` | 服务启动后是否打开浏览器 |
-| `indexFile` | `string` | `index.html` | 访问 `/` 时返回的文件，必须位于 `distDir` 内 |
-| `cacheMaxAge` | `number` | `3600` | `Cache-Control` 的缓存秒数，必须是非负安全整数 |
+| 配置项        | 类型      | 默认值             | 说明                                           |
+| ------------- | --------- | ------------------ | ---------------------------------------------- |
+| `name`        | `string`  | 必填               | 启动日志中显示的服务器名称                     |
+| `distDir`     | `string`  | 包内的 `dist` 目录 | 要提供的目录                                   |
+| `port`        | `number`  | `3000`             | 监听端口；设为 `0` 时由操作系统分配可用端口    |
+| `host`        | `string`  | `127.0.0.1`        | 绑定的主机或网络接口                           |
+| `openBrowser` | `boolean` | `true`             | 服务启动后是否打开浏览器                       |
+| `indexFile`   | `string`  | `index.html`       | 访问 `/` 时返回的文件，必须位于 `distDir` 内   |
+| `cacheMaxAge` | `number`  | `3600`             | `Cache-Control` 的缓存秒数，必须是非负安全整数 |
 
 使用随机端口时，实际端口会显示在启动 URL 中，也可以在 `listening` 事件后从 `server.address()` 读取：
 
