@@ -12,6 +12,7 @@
         "noUnusedParameters": true,
         "isolatedModules": true,
         "verbatimModuleSyntax": true,
+        "types": ["node"],
         "esModuleInterop": true,
         "forceConsistentCasingInFileNames": true,
         "skipLibCheck": true

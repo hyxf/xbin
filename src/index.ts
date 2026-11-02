@@ -1,5 +1,5 @@
 import { Command } from 'commander'
-import { createReadStream, existsSync } from 'node:fs'
+import { createReadStream, realpathSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
@@ -76,16 +76,25 @@ function validatePort(port: number): boolean {
 }
 
 function validateDistDir(distDir: string, indexFile: string): string {
-    if (!existsSync(distDir)) {
-        throw new Error(`dist directory not found: ${distDir}`)
+    const realDistDir = realpathSync(path.resolve(distDir))
+    if (!statSync(realDistDir).isDirectory()) {
+        throw new Error(`dist path is not a directory: ${distDir}`)
     }
 
-    const indexPath = path.join(distDir, indexFile)
-    if (!existsSync(indexPath)) {
-        throw new Error(`${indexFile} not found in dist directory`)
+    const indexPath = path.resolve(realDistDir, indexFile)
+    if (!isPathSafe(indexPath, realDistDir)) {
+        throw new Error('index file must be inside the dist directory')
     }
 
-    return indexPath
+    const realIndexPath = realpathSync(indexPath)
+    if (
+        !isPathSafe(realIndexPath, realDistDir) ||
+        !statSync(realIndexPath).isFile()
+    ) {
+        throw new Error(`${indexFile} must be a file inside the dist directory`)
+    }
+
+    return realDistDir
 }
 
 function getMimeType(filePath: string): string {
@@ -94,7 +103,13 @@ function getMimeType(filePath: string): string {
 }
 
 function isPathSafe(filePath: string, baseDir: string): boolean {
-    return filePath.startsWith(baseDir)
+    const relativePath = path.relative(baseDir, filePath)
+    return (
+        relativePath === '' ||
+        (!path.isAbsolute(relativePath) &&
+            relativePath !== '..' &&
+            !relativePath.startsWith(`..${path.sep}`))
+    )
 }
 
 /* =========================
@@ -110,7 +125,7 @@ function parseCLI(config: CLIConfig): ParsedCLIOptions {
         .name(name)
         .description(description)
         .option('-p, --port <number>', 'port to listen on', defaultPort)
-        .option('-h, --host <string>', 'host to bind to', defaultHost)
+        .option('-H, --host <string>', 'host to bind to', defaultHost)
         .option('--no-open', 'do not open browser automatically')
         .parse(process.argv)
 
@@ -145,9 +160,25 @@ async function handleRequest(
     cacheMaxAge: number,
 ): Promise<void> {
     try {
-        const urlPath = req.url?.split('?')[0] || '/'
-        const safePath = urlPath === '/' ? `/${indexFile}` : urlPath
-        const filePath = path.join(distDir, safePath)
+        let urlPath: string
+        try {
+            urlPath = decodeURIComponent(
+                new URL(req.url ?? '/', 'http://localhost').pathname,
+            )
+        } catch {
+            res.writeHead(400, { 'Content-Type': 'text/plain' })
+            res.end('Bad Request')
+            return
+        }
+
+        const relativePath =
+            urlPath === '/' ? indexFile : urlPath.replace(/^\//, '')
+        if (relativePath.includes('\0')) {
+            res.writeHead(400, { 'Content-Type': 'text/plain' })
+            res.end('Bad Request')
+            return
+        }
+        const filePath = path.resolve(distDir, relativePath)
 
         if (!isPathSafe(filePath, distDir)) {
             res.writeHead(403, { 'Content-Type': 'text/plain' })
@@ -155,13 +186,14 @@ async function handleRequest(
             return
         }
 
-        if (!existsSync(filePath)) {
-            res.writeHead(404, { 'Content-Type': 'text/plain' })
-            res.end('Not Found')
+        const realFilePath = await fs.realpath(filePath)
+        if (!isPathSafe(realFilePath, distDir)) {
+            res.writeHead(403, { 'Content-Type': 'text/plain' })
+            res.end('Forbidden')
             return
         }
 
-        const stats = await fs.stat(filePath)
+        const stats = await fs.stat(realFilePath)
 
         if (stats.isDirectory()) {
             res.writeHead(403, { 'Content-Type': 'text/plain' })
@@ -169,15 +201,25 @@ async function handleRequest(
             return
         }
 
-        const contentType = getMimeType(filePath)
+        const contentType = getMimeType(realFilePath)
         res.writeHead(200, {
             'Content-Type': contentType,
             'Content-Length': stats.size,
             'Cache-Control': `public, max-age=${cacheMaxAge}`,
         })
 
-        createReadStream(filePath).pipe(res)
+        const stream = createReadStream(realFilePath)
+        stream.on('error', (err: Error): void => {
+            console.error('File stream error:', err)
+            res.destroy(err)
+        })
+        stream.pipe(res)
     } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
+            res.writeHead(404, { 'Content-Type': 'text/plain' })
+            res.end('Not Found')
+            return
+        }
         console.error('Request error:', err)
         if (!res.headersSent) {
             res.writeHead(500, { 'Content-Type': 'text/plain' })
@@ -194,8 +236,9 @@ function createStaticServer(config: InternalServerConfig): http.Server {
     const { name, port, host, distDir, openBrowser, indexFile, cacheMaxAge } =
         config
 
+    let realDistDir: string
     try {
-        validateDistDir(distDir, indexFile)
+        realDistDir = validateDistDir(distDir, indexFile)
     } catch (err) {
         const error = err as Error
         console.error(`❌ ${error.message}`)
@@ -204,7 +247,7 @@ function createStaticServer(config: InternalServerConfig): http.Server {
     }
 
     const server = http.createServer((req, res): void => {
-        void handleRequest(req, res, distDir, indexFile, cacheMaxAge)
+        void handleRequest(req, res, realDistDir, indexFile, cacheMaxAge)
     })
 
     server.on('error', (err: NodeJS.ErrnoException): void => {
@@ -221,7 +264,7 @@ function createStaticServer(config: InternalServerConfig): http.Server {
     server.listen(port, host, (): void => {
         const url = `http://${host}:${port}`
         console.log(`🚀 ${name} running at ${url}`)
-        console.log(`📁 Serving: ${distDir}`)
+        console.log(`📁 Serving: ${realDistDir}`)
         console.log('Press Ctrl+C to stop\n')
 
         if (openBrowser) {
