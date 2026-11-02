@@ -33,12 +33,23 @@ export function startServerFromCLI(config: CLIConfig) {
         open: boolean
     }>()
 
-    const server = startServer({
-        ...config,
-        port: Number(options.port),
-        host: options.host,
-        openBrowser: options.open,
-    })
+    const port = Number(options.port)
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        program.error('Invalid port number (must be 0-65535)')
+    }
+
+    let server: ReturnType<typeof startServer>
+    try {
+        server = startServer({
+            ...config,
+            port,
+            host: options.host,
+            openBrowser: options.open,
+        })
+    } catch (err) {
+        program.error(err instanceof Error ? err.message : String(err))
+        throw err
+    }
 
     let shuttingDown = false
     let shutdownTimer: NodeJS.Timeout | undefined
@@ -53,6 +64,12 @@ export function startServerFromCLI(config: CLIConfig) {
         shuttingDown = true
         removeSignalHandlers()
         console.log(`\n👋 Received ${signal}, shutting down...`)
+        shutdownTimer = setTimeout((): void => {
+            console.error('❌ Forced shutdown after timeout')
+            server.closeAllConnections()
+            process.exitCode = 1
+        }, 5000)
+
         server.close((err): void => {
             if (shutdownTimer) clearTimeout(shutdownTimer)
             if (err) {
@@ -62,12 +79,6 @@ export function startServerFromCLI(config: CLIConfig) {
             }
             console.log('✅ Server closed gracefully')
         })
-
-        shutdownTimer = setTimeout((): void => {
-            console.error('❌ Forced shutdown after timeout')
-            server.closeAllConnections()
-            process.exitCode = 1
-        }, 5000)
     }
 
     const onSigint = (): void => shutdown('SIGINT')

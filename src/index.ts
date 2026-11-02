@@ -1,4 +1,9 @@
-import { createReadStream, realpathSync, statSync } from 'node:fs'
+import {
+    constants as fsConstants,
+    realpathSync,
+    statSync,
+    type Stats,
+} from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
@@ -49,12 +54,17 @@ class RequestError extends Error {
 const MIME_TYPES: MimeTypeMap = {
     '.html': 'text/html; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
+    '.mjs': 'text/javascript; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.svg': 'image/svg+xml',
     '.json': 'application/json; charset=utf-8',
+    '.map': 'application/json; charset=utf-8',
+    '.wasm': 'application/wasm',
     '.png': 'image/png',
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
+    '.webp': 'image/webp',
+    '.avif': 'image/avif',
     '.gif': 'image/gif',
     '.ico': 'image/x-icon',
     '.woff': 'font/woff',
@@ -95,6 +105,18 @@ function validateDistDir(distDir: string, indexFile: string): string {
 function getMimeType(filePath: string): string {
     const ext = path.extname(filePath).toLowerCase()
     return MIME_TYPES[ext] || 'application/octet-stream'
+}
+
+function getServerUrl(host: string, port: number): string {
+    let urlHost = host
+    if (host === '0.0.0.0') urlHost = '127.0.0.1'
+    if (host === '::') urlHost = '::1'
+
+    if (urlHost.includes(':')) {
+        urlHost = `[${urlHost.replace('%', '%25')}]`
+    }
+
+    return `http://${urlHost}:${port}`
 }
 
 function isPathSafe(filePath: string, baseDir: string): boolean {
@@ -144,13 +166,11 @@ async function resolveRequestFilePath(
     if (!isPathSafe(filePath, distDir)) {
         throw new RequestError(403, 'Forbidden')
     }
+    return filePath
+}
 
-    const realFilePath = await fs.realpath(filePath)
-    if (!isPathSafe(realFilePath, distDir)) {
-        throw new RequestError(403, 'Forbidden')
-    }
-
-    return realFilePath
+function isSameFile(left: Stats, right: Stats): boolean {
+    return left.dev === right.dev && left.ino === right.ino
 }
 
 /* =========================
@@ -171,21 +191,42 @@ async function handleRequest(
         return
     }
 
+    let fileHandle: Awaited<ReturnType<typeof fs.open>> | undefined
     try {
-        const realFilePath = await resolveRequestFilePath(
+        const filePath = await resolveRequestFilePath(
             req.url,
             distDir,
             indexFile,
         )
 
-        const stats = await fs.stat(realFilePath)
-
-        if (stats.isDirectory()) {
-            sendTextResponse(res, 403, 'Forbidden')
-            return
+        const realFilePath = await fs.realpath(filePath)
+        if (!isPathSafe(realFilePath, distDir)) {
+            throw new RequestError(403, 'Forbidden')
         }
 
-        const contentType = getMimeType(realFilePath)
+        const pathStats = await fs.stat(realFilePath)
+        if (!pathStats.isFile()) {
+            throw new RequestError(403, 'Forbidden')
+        }
+
+        const openFlags =
+            process.platform === 'win32'
+                ? fsConstants.O_RDONLY
+                : fsConstants.O_RDONLY | fsConstants.O_NONBLOCK
+        fileHandle = await fs.open(realFilePath, openFlags)
+        const stats = await fileHandle.stat()
+        const verifiedPath = await fs.realpath(filePath)
+        if (!isPathSafe(verifiedPath, distDir)) {
+            throw new RequestError(403, 'Forbidden')
+        }
+        const verifiedStats = await fs.stat(verifiedPath)
+        if (!stats.isFile() || !isSameFile(stats, verifiedStats)) {
+            throw new RequestError(403, 'Forbidden')
+        }
+
+        if (res.destroyed) return
+
+        const contentType = getMimeType(verifiedPath)
         res.writeHead(200, {
             'Content-Type': contentType,
             'Content-Length': stats.size,
@@ -193,17 +234,21 @@ async function handleRequest(
         })
 
         if (req.method === 'HEAD') {
+            await fileHandle.close()
+            fileHandle = undefined
             res.end()
             return
         }
 
-        const stream = createReadStream(realFilePath)
+        const stream = fileHandle.createReadStream({ autoClose: true })
+        fileHandle = undefined
         stream.on('error', (err: Error): void => {
             console.error('File stream error:', err)
             res.destroy(err)
         })
         stream.pipe(res)
     } catch (err) {
+        if (res.destroyed) return
         if (err instanceof RequestError) {
             sendTextResponse(res, err.statusCode, err.message)
             return
@@ -216,6 +261,12 @@ async function handleRequest(
         if (!res.headersSent) {
             res.writeHead(500, { 'Content-Type': 'text/plain' })
             res.end('Internal Server Error')
+        } else {
+            res.destroy()
+        }
+    } finally {
+        if (fileHandle) {
+            await fileHandle.close().catch((): void => undefined)
         }
     }
 }
@@ -262,8 +313,7 @@ function createStaticServer(config: InternalServerConfig): http.Server {
             return
         }
         const actualPort = address.port
-        const urlHost = host.includes(':') ? `[${host}]` : host
-        const url = `http://${urlHost}:${actualPort}`
+        const url = getServerUrl(host, actualPort)
         console.log(`🚀 ${name} running at ${url}`)
         console.log(`📁 Serving: ${realDistDir}`)
         console.log('Press Ctrl+C to stop\n')
