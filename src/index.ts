@@ -1,4 +1,3 @@
-import { Command } from 'commander'
 import { createReadStream, realpathSync, statSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
@@ -14,27 +13,14 @@ interface MimeTypeMap {
     readonly [key: string]: string
 }
 
-interface ServerConfig {
+export interface ServerConfig {
     readonly name: string
-    readonly description: string
     readonly distDir?: string
-    readonly defaultPort?: string
-    readonly defaultHost?: string
+    readonly port?: number
+    readonly host?: string
+    readonly openBrowser?: boolean
     readonly indexFile?: string
     readonly cacheMaxAge?: number
-}
-
-interface CLIConfig {
-    readonly name: string
-    readonly description: string
-    readonly defaultPort: string
-    readonly defaultHost: string
-}
-
-interface ParsedCLIOptions {
-    readonly port: number
-    readonly host: string
-    readonly openBrowser: boolean
 }
 
 interface InternalServerConfig {
@@ -45,6 +31,15 @@ interface InternalServerConfig {
     readonly port: number
     readonly host: string
     readonly openBrowser: boolean
+}
+
+class RequestError extends Error {
+    constructor(
+        readonly statusCode: number,
+        message: string,
+    ) {
+        super(message)
+    }
 }
 
 /* =========================
@@ -112,44 +107,50 @@ function isPathSafe(filePath: string, baseDir: string): boolean {
     )
 }
 
-/* =========================
- * CLI Parser
- * ========================= */
+function sendTextResponse(
+    res: http.ServerResponse,
+    statusCode: number,
+    message: string,
+    headers: http.OutgoingHttpHeaders = {},
+): void {
+    res.writeHead(statusCode, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        ...headers,
+    })
+    res.end(message)
+}
 
-function parseCLI(config: CLIConfig): ParsedCLIOptions {
-    const { name, description, defaultPort, defaultHost } = config
-
-    const program = new Command()
-
-    program
-        .name(name)
-        .description(description)
-        .option(
-            '-p, --port <number>',
-            'port to listen on (0 selects a random available port)',
-            defaultPort,
+async function resolveRequestFilePath(
+    requestUrl: string | undefined,
+    distDir: string,
+    indexFile: string,
+): Promise<string> {
+    let urlPath: string
+    try {
+        urlPath = decodeURIComponent(
+            new URL(requestUrl ?? '/', 'http://localhost').pathname,
         )
-        .option('-H, --host <string>', 'host to bind to', defaultHost)
-        .option('--no-open', 'do not open browser automatically')
-        .parse(process.argv)
-
-    const options = program.opts<{
-        port: string
-        host: string
-        open: boolean
-    }>()
-    const port = Number(options.port)
-
-    if (!validatePort(port)) {
-        console.error('❌ Invalid port number (must be 0-65535)')
-        process.exit(1)
+    } catch {
+        throw new RequestError(400, 'Bad Request')
     }
 
-    return {
-        port,
-        host: options.host,
-        openBrowser: options.open,
+    const relativePath =
+        urlPath === '/' ? indexFile : urlPath.replace(/^\//, '')
+    if (relativePath.includes('\0')) {
+        throw new RequestError(400, 'Bad Request')
     }
+
+    const filePath = path.resolve(distDir, relativePath)
+    if (!isPathSafe(filePath, distDir)) {
+        throw new RequestError(403, 'Forbidden')
+    }
+
+    const realFilePath = await fs.realpath(filePath)
+    if (!isPathSafe(realFilePath, distDir)) {
+        throw new RequestError(403, 'Forbidden')
+    }
+
+    return realFilePath
 }
 
 /* =========================
@@ -163,45 +164,24 @@ async function handleRequest(
     indexFile: string,
     cacheMaxAge: number,
 ): Promise<void> {
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+        sendTextResponse(res, 405, 'Method Not Allowed', {
+            Allow: 'GET, HEAD',
+        })
+        return
+    }
+
     try {
-        let urlPath: string
-        try {
-            urlPath = decodeURIComponent(
-                new URL(req.url ?? '/', 'http://localhost').pathname,
-            )
-        } catch {
-            res.writeHead(400, { 'Content-Type': 'text/plain' })
-            res.end('Bad Request')
-            return
-        }
-
-        const relativePath =
-            urlPath === '/' ? indexFile : urlPath.replace(/^\//, '')
-        if (relativePath.includes('\0')) {
-            res.writeHead(400, { 'Content-Type': 'text/plain' })
-            res.end('Bad Request')
-            return
-        }
-        const filePath = path.resolve(distDir, relativePath)
-
-        if (!isPathSafe(filePath, distDir)) {
-            res.writeHead(403, { 'Content-Type': 'text/plain' })
-            res.end('Forbidden')
-            return
-        }
-
-        const realFilePath = await fs.realpath(filePath)
-        if (!isPathSafe(realFilePath, distDir)) {
-            res.writeHead(403, { 'Content-Type': 'text/plain' })
-            res.end('Forbidden')
-            return
-        }
+        const realFilePath = await resolveRequestFilePath(
+            req.url,
+            distDir,
+            indexFile,
+        )
 
         const stats = await fs.stat(realFilePath)
 
         if (stats.isDirectory()) {
-            res.writeHead(403, { 'Content-Type': 'text/plain' })
-            res.end('Forbidden')
+            sendTextResponse(res, 403, 'Forbidden')
             return
         }
 
@@ -212,6 +192,11 @@ async function handleRequest(
             'Cache-Control': `public, max-age=${cacheMaxAge}`,
         })
 
+        if (req.method === 'HEAD') {
+            res.end()
+            return
+        }
+
         const stream = createReadStream(realFilePath)
         stream.on('error', (err: Error): void => {
             console.error('File stream error:', err)
@@ -219,9 +204,12 @@ async function handleRequest(
         })
         stream.pipe(res)
     } catch (err) {
+        if (err instanceof RequestError) {
+            sendTextResponse(res, err.statusCode, err.message)
+            return
+        }
         if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-            res.writeHead(404, { 'Content-Type': 'text/plain' })
-            res.end('Not Found')
+            sendTextResponse(res, 404, 'Not Found')
             return
         }
         console.error('Request error:', err)
@@ -244,10 +232,12 @@ function createStaticServer(config: InternalServerConfig): http.Server {
     try {
         realDistDir = validateDistDir(distDir, indexFile)
     } catch (err) {
-        const error = err as Error
-        console.error(`❌ ${error.message}`)
-        console.error('Please run "npm run build" first')
-        process.exit(1)
+        throw new Error(
+            `Invalid distribution directory: ${(err as Error).message}`,
+            {
+                cause: err,
+            },
+        )
     }
 
     const server = http.createServer((req, res): void => {
@@ -262,7 +252,6 @@ function createStaticServer(config: InternalServerConfig): http.Server {
         } else {
             console.error(`❌ Server error: ${err.message}`)
         }
-        process.exit(1)
     })
 
     server.listen(port, host, (): void => {
@@ -270,11 +259,11 @@ function createStaticServer(config: InternalServerConfig): http.Server {
         if (!address || typeof address === 'string') {
             console.error('❌ Could not determine the server address')
             server.close()
-            process.exit(1)
             return
         }
         const actualPort = address.port
-        const url = `http://${host}:${actualPort}`
+        const urlHost = host.includes(':') ? `[${host}]` : host
+        const url = `http://${urlHost}:${actualPort}`
         console.log(`🚀 ${name} running at ${url}`)
         console.log(`📁 Serving: ${realDistDir}`)
         console.log('Press Ctrl+C to stop\n')
@@ -286,22 +275,6 @@ function createStaticServer(config: InternalServerConfig): http.Server {
         }
     })
 
-    const shutdown = (signal: string): void => {
-        console.log(`\n👋 Received ${signal}, shutting down...`)
-        server.close((): void => {
-            console.log('✅ Server closed gracefully')
-            process.exit(0)
-        })
-
-        setTimeout((): void => {
-            console.error('❌ Forced shutdown after timeout')
-            process.exit(1)
-        }, 5000)
-    }
-
-    process.on('SIGINT', (): void => shutdown('SIGINT'))
-    process.on('SIGTERM', (): void => shutdown('SIGTERM'))
-
     return server
 }
 
@@ -309,32 +282,34 @@ function createStaticServer(config: InternalServerConfig): http.Server {
  * Main Entry
  * ========================= */
 
-export function startServer(config: ServerConfig): void {
+export function startServer(config: ServerConfig): http.Server {
     const {
         name,
-        description,
         distDir = path.resolve(
             path.dirname(fileURLToPath(import.meta.url)),
             '../dist',
         ),
-        defaultPort = '3000',
-        defaultHost = '127.0.0.1',
+        port = 3000,
+        host = '127.0.0.1',
+        openBrowser = true,
         indexFile = 'index.html',
         cacheMaxAge = 3600,
     } = config
 
-    const cliOptions = parseCLI({
-        name,
-        description,
-        defaultPort,
-        defaultHost,
-    })
+    if (!validatePort(port)) {
+        throw new RangeError('Invalid port number (must be 0-65535)')
+    }
+    if (!Number.isSafeInteger(cacheMaxAge) || cacheMaxAge < 0) {
+        throw new RangeError('cacheMaxAge must be a non-negative integer')
+    }
 
-    createStaticServer({
+    return createStaticServer({
         name,
         distDir,
         indexFile,
         cacheMaxAge,
-        ...cliOptions,
+        port,
+        host,
+        openBrowser,
     })
 }
