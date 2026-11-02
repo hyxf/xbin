@@ -1,4 +1,4 @@
-import { Command } from 'commander'
+import { Command, InvalidArgumentError, Option } from 'commander'
 import { startServer, type ServerConfig } from './index.js'
 
 export interface CLIConfig extends ServerConfig {
@@ -7,62 +7,99 @@ export interface CLIConfig extends ServerConfig {
     readonly defaultHost?: string
 }
 
-/** Start a server using options parsed from the current process arguments. */
-export function startServerFromCLI(config: CLIConfig) {
-    const program = new Command()
+interface CLIOptions {
+    readonly port: number
+    readonly host: string
+    readonly openBrowser: boolean
+}
+
+function parsePort(value: string): number {
+    const port = Number(value)
+    if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        throw new InvalidArgumentError(
+            'port must be an integer from 0 to 65535',
+        )
+    }
+    return port
+}
+
+function createCLICommand(config: CLIConfig): Command {
+    return new Command()
         .name(config.name)
         .description(config.description ?? '')
         .option(
             '-p, --port <number>',
             'port to listen on (0 selects a random available port)',
-            String(config.port ?? config.defaultPort ?? 3000),
+            parsePort,
+            Number(config.port ?? config.defaultPort ?? 3000),
         )
         .option(
             '-H, --host <string>',
             'host to bind to',
             config.host ?? config.defaultHost ?? '127.0.0.1',
         )
-        .option('--no-open', 'do not open browser automatically')
+        .addOption(
+            new Option(
+                '--no-open',
+                'do not open browser automatically',
+            ).default(config.openBrowser ?? true),
+        )
+}
 
-    program.setOptionValue('open', config.openBrowser ?? true)
-    program.parse(process.argv)
+function parseCLIOptions(
+    program: Command,
+    argv: readonly string[],
+): CLIOptions {
+    program.parse([...argv])
 
     const options = program.opts<{
-        port: string
+        port: number
         host: string
         open: boolean
     }>()
+    return { port: options.port, host: options.host, openBrowser: options.open }
+}
 
-    const port = Number(options.port)
-    if (!Number.isInteger(port) || port < 0 || port > 65535) {
-        program.error('Invalid port number (must be 0-65535)')
+function reportCLIError(program: Command, err: unknown): never {
+    program.error(err instanceof Error ? err.message : String(err))
+    return process.exit(1)
+}
+
+/** Start a server using options parsed from the supplied or current arguments. */
+export function startServerFromCLI(
+    config: CLIConfig,
+    argv: readonly string[] = process.argv,
+): ReturnType<typeof startServer> {
+    const program = createCLICommand(config)
+    let options: CLIOptions
+    try {
+        options = parseCLIOptions(program, argv)
+    } catch (err) {
+        return reportCLIError(program, err)
     }
 
     let server: ReturnType<typeof startServer>
     try {
-        server = startServer({
-            ...config,
-            port,
-            host: options.host,
-            openBrowser: options.open,
-        })
+        server = startServer({ ...config, ...options })
     } catch (err) {
-        program.error(err instanceof Error ? err.message : String(err))
-        throw err
+        return reportCLIError(program, err)
     }
 
     let shuttingDown = false
     let shutdownTimer: NodeJS.Timeout | undefined
+    let handlersRemoved = false
 
-    const removeSignalHandlers = (): void => {
+    const cleanup = (): void => {
+        if (handlersRemoved) return
+        handlersRemoved = true
         process.off('SIGINT', onSigint)
         process.off('SIGTERM', onSigterm)
+        if (shutdownTimer) clearTimeout(shutdownTimer)
     }
 
     const shutdown = (signal: string): void => {
         if (shuttingDown) return
         shuttingDown = true
-        removeSignalHandlers()
         console.log(`\n👋 Received ${signal}, shutting down...`)
         shutdownTimer = setTimeout((): void => {
             console.error('❌ Forced shutdown after timeout')
@@ -71,7 +108,7 @@ export function startServerFromCLI(config: CLIConfig) {
         }, 5000)
 
         server.close((err): void => {
-            if (shutdownTimer) clearTimeout(shutdownTimer)
+            cleanup()
             if (err) {
                 console.error(`❌ Could not close server: ${err.message}`)
                 process.exitCode = 1
@@ -84,10 +121,10 @@ export function startServerFromCLI(config: CLIConfig) {
     const onSigint = (): void => shutdown('SIGINT')
     const onSigterm = (): void => shutdown('SIGTERM')
 
+    server.once('close', cleanup)
     server.on('error', (): void => {
         if (server.listening) return
-        removeSignalHandlers()
-        if (shutdownTimer) clearTimeout(shutdownTimer)
+        cleanup()
         process.exitCode = 1
     })
 
