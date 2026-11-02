@@ -19,13 +19,20 @@ interface MimeTypeMap {
     readonly [key: string]: string
 }
 
+/** Configuration for starting a static file server without parsing CLI arguments. */
 export interface ServerConfig {
     readonly name: string
+    /** Directory to serve. Defaults to this package's `dist` directory. */
     readonly distDir?: string
+    /** Listening port; use `0` to let the operating system choose one. */
     readonly port?: number
+    /** Interface or address to bind to. Defaults to `127.0.0.1`. */
     readonly host?: string
+    /** Open the server URL in a browser after it starts. Defaults to `true`. */
     readonly openBrowser?: boolean
+    /** File served for requests to `/`. Defaults to `index.html`. */
     readonly indexFile?: string
+    /** Public cache lifetime in seconds. Must be a non-negative safe integer. */
     readonly cacheMaxAge?: number
 }
 
@@ -40,6 +47,7 @@ interface InternalServerConfig {
 }
 
 class RequestError extends Error {
+    /** Create an HTTP error with the response status to send to the client. */
     constructor(
         readonly statusCode: number,
         message: string,
@@ -77,10 +85,12 @@ const MIME_TYPES: MimeTypeMap = {
  * Utilities
  * ========================= */
 
+/** Return whether a listening port is in the valid TCP range, including 0 for ephemeral binding. */
 function validatePort(port: number): boolean {
     return Number.isInteger(port) && port >= 0 && port <= 65535
 }
 
+/** Resolve and validate the serving root and its required index file. */
 function validateDistDir(distDir: string, indexFile: string): string {
     const realDistDir = realpathSync(path.resolve(distDir))
     if (!statSync(realDistDir).isDirectory()) {
@@ -103,12 +113,15 @@ function validateDistDir(distDir: string, indexFile: string): string {
     return realDistDir
 }
 
+/** Look up the response MIME type from a file extension. */
 function getMimeType(filePath: string): string {
     const ext = path.extname(filePath).toLowerCase()
     return MIME_TYPES[ext] || 'application/octet-stream'
 }
 
+/** Build a browser-usable URL from a listening host and port. */
 function getServerUrl(host: string, port: number): string {
+    // Wildcard addresses are for binding; use a loopback address in browser URLs.
     let urlHost = host
     if (host === '0.0.0.0') urlHost = '127.0.0.1'
 
@@ -128,6 +141,7 @@ function getServerUrl(host: string, port: number): string {
     return `http://${urlHost}:${port}`
 }
 
+/** Check that a resolved path is the base directory or one of its descendants. */
 function isPathSafe(filePath: string, baseDir: string): boolean {
     const relativePath = path.relative(baseDir, filePath)
     return (
@@ -138,6 +152,7 @@ function isPathSafe(filePath: string, baseDir: string): boolean {
     )
 }
 
+/** Send a short UTF-8 text response with optional additional headers. */
 function sendTextResponse(
     res: http.ServerResponse,
     statusCode: number,
@@ -151,6 +166,7 @@ function sendTextResponse(
     res.end(message)
 }
 
+/** Decode a request URL and reject malformed or lexically escaping paths. */
 async function resolveRequestFilePath(
     requestUrl: string | undefined,
     distDir: string,
@@ -171,6 +187,7 @@ async function resolveRequestFilePath(
         throw new RequestError(400, 'Bad Request')
     }
 
+    // This lexical check is followed by realpath and file-handle checks before serving.
     const filePath = path.resolve(distDir, relativePath)
     if (!isPathSafe(filePath, distDir)) {
         throw new RequestError(403, 'Forbidden')
@@ -178,7 +195,9 @@ async function resolveRequestFilePath(
     return filePath
 }
 
+/** Compare filesystem identity for a path and an already-open file handle. */
 function isSameFile(left: Stats, right: Stats): boolean {
+    // Ensure the path still names the file opened earlier, even if it changed meanwhile.
     return left.dev === right.dev && left.ino === right.ino
 }
 
@@ -186,6 +205,7 @@ function isSameFile(left: Stats, right: Stats): boolean {
  * Request Handler
  * ========================= */
 
+/** Serve one GET or HEAD request after validating its target and file handle. */
 async function handleRequest(
     req: http.IncomingMessage,
     res: http.ServerResponse,
@@ -222,6 +242,7 @@ async function handleRequest(
             process.platform === 'win32'
                 ? fsConstants.O_RDONLY
                 : fsConstants.O_RDONLY | fsConstants.O_NONBLOCK
+        // On POSIX, O_NONBLOCK prevents a raced replacement with a FIFO from stalling open().
         fileHandle = await fs.open(realFilePath, openFlags)
         const stats = await fileHandle.stat()
         const verifiedPath = await fs.realpath(filePath)
@@ -250,13 +271,16 @@ async function handleRequest(
 
         const stream = fileHandle.createReadStream({ autoClose: true })
         fileHandle = undefined
+        // Destroy the file stream if the client disconnects before the response ends.
         const destroyStreamOnResponseClose = (): void => {
             stream.destroy()
         }
         res.once('close', destroyStreamOnResponseClose)
+        // Remove the response listener once the file stream has finished or been destroyed.
         stream.once('close', (): void => {
             res.off('close', destroyStreamOnResponseClose)
         })
+        // A read failure after headers are sent requires closing the response socket.
         stream.on('error', (err: Error): void => {
             console.error('File stream error:', err)
             res.destroy()
@@ -290,6 +314,7 @@ async function handleRequest(
  * Server Core
  * ========================= */
 
+/** Create, configure, and listen with the validated internal server settings. */
 function createStaticServer(config: InternalServerConfig): http.Server {
     const { name, port, host, distDir, openBrowser, indexFile, cacheMaxAge } =
         config
@@ -307,9 +332,11 @@ function createStaticServer(config: InternalServerConfig): http.Server {
     }
 
     const server = http.createServer((req, res): void => {
+        // Handle requests asynchronously without blocking Node's HTTP callback.
         void handleRequest(req, res, realDistDir, indexFile, cacheMaxAge)
     })
 
+    // Report bind and server errors without terminating the embedding process.
     server.on('error', (err: NodeJS.ErrnoException): void => {
         if (err.code === 'EADDRINUSE') {
             console.error(`❌ Port ${port} is already in use`)
@@ -321,6 +348,7 @@ function createStaticServer(config: InternalServerConfig): http.Server {
     })
 
     server.listen(port, host, (): void => {
+        // Read the actual port here because port 0 is assigned by the operating system.
         const address = server.address()
         if (!address || typeof address === 'string') {
             console.error('❌ Could not determine the server address')
@@ -334,6 +362,7 @@ function createStaticServer(config: InternalServerConfig): http.Server {
         console.log('Press Ctrl+C to stop\n')
 
         if (openBrowser) {
+            // Browser launch failure should not stop an otherwise healthy server.
             void open(url).catch((err: Error): void => {
                 console.warn(`⚠️  Could not open browser: ${err.message}`)
             })
@@ -347,6 +376,10 @@ function createStaticServer(config: InternalServerConfig): http.Server {
  * Main Entry
  * ========================= */
 
+/**
+ * Start serving files and return the underlying HTTP server.
+ * This API does not inspect `process.argv` or install process signal handlers.
+ */
 export function startServer(config: ServerConfig): http.Server {
     const {
         name,
