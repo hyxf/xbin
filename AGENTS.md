@@ -15,7 +15,7 @@
 
 ## 代码风格与命名约定
 
-遵循现有 TypeScript 风格：缩进四个空格，字符串使用单引号，不加分号，并在适当位置使用尾随逗号。保持 TypeScript 严格检查和兼容 ESM 的导入方式；Node 内置模块使用 `node:` 前缀。变量和函数使用 `camelCase`，类型使用 `PascalCase`，模块常量使用 `UPPER_SNAKE_CASE`。优先编写小型、类型明确的函数，并保持库的公开导出和包入口行为稳定。
+使用 Prettier 格式化代码：缩进四个空格，字符串使用单引号，不加分号，并使用尾随逗号。运行 `pnpm run format` 自动格式化，运行 `pnpm run format:check` 检查格式。保持 TypeScript 严格检查和兼容 ESM 的导入方式；Node 内置模块使用 `node:` 前缀。变量和函数使用 `camelCase`，类型使用 `PascalCase`，模块常量使用 `UPPER_SNAKE_CASE`。优先编写小型、类型明确的函数，并保持库的公开导出和包入口行为稳定。
 
 ## 测试指南
 

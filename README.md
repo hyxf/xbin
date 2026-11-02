@@ -11,9 +11,9 @@ npm install xbin
 ## Usage
 
 ```typescript
-import { hello } from 'xbin';
+import { hello } from 'xbin'
 
-console.log(hello('World')); // Hello, World!
+console.log(hello('World')) // Hello, World!
 ```
 
 ## License

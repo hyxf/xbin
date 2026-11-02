@@ -1,52 +1,55 @@
 {
-  "name": "@hyxf/xbin",
-  "version": "0.0.2",
-  "description": "A TypeScript utility library",
-  "private": false,
-  "type": "module",
-  "main": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+    "name": "@hyxf/xbin",
+    "version": "0.0.2",
+    "description": "A TypeScript utility library",
+    "private": false,
+    "type": "module",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "sideEffects": false,
+    "author": "hyxf",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/hyxf/xbin.git"
+    },
+    "scripts": {
+        "dev": "tsx watch src/index.ts",
+        "build": "tsc",
+        "format": "prettier --write \"**/*.{ts,md,json,yaml,yml}\"",
+        "format:check": "prettier --check \"**/*.{ts,md,json,yaml,yml}\"",
+        "prepublishOnly": "npm run build",
+        "release:patch": "npm version patch && git push && git push --tags",
+        "deploy": "npm publish"
+    },
+    "keywords": [
+        "typescript",
+        "library",
+        "esm"
+    ],
+    "engines": {
+        "node": ">=22.0.0"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "dependencies": {
+        "commander": "^14.0.2",
+        "open": "^11.0.0"
+    },
+    "devDependencies": {
+        "@types/node": "^20.11.0",
+        "prettier": "^3.9.10",
+        "tsx": "^4.21.0",
+        "typescript": "^5.9.3"
     }
-  },
-  "files": [
-    "dist"
-  ],
-  "sideEffects": false,
-  "author": "hyxf",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/hyxf/xbin.git"
-  },
-  "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc",
-    "prepublishOnly": "npm run build",
-    "release:patch": "npm version patch && git push && git push --tags",
-    "deploy": "npm publish"
-  },
-  "keywords": [
-    "typescript",
-    "library",
-    "esm"
-  ],
-  "engines": {
-    "node": ">=22.0.0"
-  },
-  "publishConfig": {
-    "access": "public"
-  },
-  "dependencies": {
-    "commander": "^14.0.2",
-    "open": "^11.0.0"
-  },
-  "devDependencies": {
-    "@types/node": "^20.11.0",
-    "tsx": "^4.21.0",
-    "typescript": "^5.9.3"
-  }
 }

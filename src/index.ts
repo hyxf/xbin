@@ -64,7 +64,7 @@ const MIME_TYPES: MimeTypeMap = {
     '.ico': 'image/x-icon',
     '.woff': 'font/woff',
     '.woff2': 'font/woff2',
-    '.ttf': 'font/ttf'
+    '.ttf': 'font/ttf',
 }
 
 /* =========================
@@ -114,7 +114,11 @@ function parseCLI(config: CLIConfig): ParsedCLIOptions {
         .option('--no-open', 'do not open browser automatically')
         .parse(process.argv)
 
-    const options = program.opts<{ port: string; host: string; open: boolean }>()
+    const options = program.opts<{
+        port: string
+        host: string
+        open: boolean
+    }>()
     const port = Number(options.port)
 
     if (!validatePort(port)) {
@@ -125,7 +129,7 @@ function parseCLI(config: CLIConfig): ParsedCLIOptions {
     return {
         port,
         host: options.host,
-        openBrowser: options.open
+        openBrowser: options.open,
     }
 }
 
@@ -138,7 +142,7 @@ async function handleRequest(
     res: http.ServerResponse,
     distDir: string,
     indexFile: string,
-    cacheMaxAge: number
+    cacheMaxAge: number,
 ): Promise<void> {
     try {
         const urlPath = req.url?.split('?')[0] || '/'
@@ -169,7 +173,7 @@ async function handleRequest(
         res.writeHead(200, {
             'Content-Type': contentType,
             'Content-Length': stats.size,
-            'Cache-Control': `public, max-age=${cacheMaxAge}`
+            'Cache-Control': `public, max-age=${cacheMaxAge}`,
         })
 
         createReadStream(filePath).pipe(res)
@@ -187,7 +191,8 @@ async function handleRequest(
  * ========================= */
 
 function createStaticServer(config: InternalServerConfig): http.Server {
-    const { name, port, host, distDir, openBrowser, indexFile, cacheMaxAge } = config
+    const { name, port, host, distDir, openBrowser, indexFile, cacheMaxAge } =
+        config
 
     try {
         validateDistDir(distDir, indexFile)
@@ -253,18 +258,21 @@ export function startServer(config: ServerConfig): void {
     const {
         name,
         description,
-        distDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../dist'),
+        distDir = path.resolve(
+            path.dirname(fileURLToPath(import.meta.url)),
+            '../dist',
+        ),
         defaultPort = '3000',
         defaultHost = '127.0.0.1',
         indexFile = 'index.html',
-        cacheMaxAge = 3600
+        cacheMaxAge = 3600,
     } = config
 
     const cliOptions = parseCLI({
         name,
         description,
         defaultPort,
-        defaultHost
+        defaultHost,
     })
 
     createStaticServer({
@@ -272,6 +280,6 @@ export function startServer(config: ServerConfig): void {
         distDir,
         indexFile,
         cacheMaxAge,
-        ...cliOptions
+        ...cliOptions,
     })
 }
