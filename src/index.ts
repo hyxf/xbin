@@ -6,6 +6,7 @@ import {
 } from 'node:fs'
 import fs from 'node:fs/promises'
 import http from 'node:http'
+import { isIPv6 } from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import open from 'open'
@@ -110,7 +111,15 @@ function getMimeType(filePath: string): string {
 function getServerUrl(host: string, port: number): string {
     let urlHost = host
     if (host === '0.0.0.0') urlHost = '127.0.0.1'
-    if (host === '::') urlHost = '::1'
+
+    const ipv6Address = urlHost.split('%', 1)[0]
+    if (
+        ipv6Address &&
+        isIPv6(ipv6Address) &&
+        ipv6Address.split(':').every((part) => part === '' || /^0+$/.test(part))
+    ) {
+        urlHost = '::1'
+    }
 
     if (urlHost.includes(':')) {
         urlHost = `[${urlHost.replace('%', '%25')}]`
@@ -229,7 +238,6 @@ async function handleRequest(
         const contentType = getMimeType(verifiedPath)
         res.writeHead(200, {
             'Content-Type': contentType,
-            'Content-Length': stats.size,
             'Cache-Control': `public, max-age=${cacheMaxAge}`,
         })
 
@@ -242,9 +250,16 @@ async function handleRequest(
 
         const stream = fileHandle.createReadStream({ autoClose: true })
         fileHandle = undefined
+        const destroyStreamOnResponseClose = (): void => {
+            stream.destroy()
+        }
+        res.once('close', destroyStreamOnResponseClose)
+        stream.once('close', (): void => {
+            res.off('close', destroyStreamOnResponseClose)
+        })
         stream.on('error', (err: Error): void => {
             console.error('File stream error:', err)
-            res.destroy(err)
+            res.destroy()
         })
         stream.pipe(res)
     } catch (err) {
@@ -348,6 +363,9 @@ export function startServer(config: ServerConfig): http.Server {
 
     if (!validatePort(port)) {
         throw new RangeError('Invalid port number (must be 0-65535)')
+    }
+    if (!host.trim()) {
+        throw new TypeError('host must not be empty')
     }
     if (!Number.isSafeInteger(cacheMaxAge) || cacheMaxAge < 0) {
         throw new RangeError('cacheMaxAge must be a non-negative integer')
