@@ -2,7 +2,6 @@
     "name": "@hyxf/xbin",
     "version": "0.0.2",
     "description": "A TypeScript utility library",
-    "private": false,
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
