@@ -8,7 +8,8 @@
 
 - `pnpm install` 根据工作区锁文件安装依赖。
 - `pnpm run build` 运行 `tsc`，在 `dist/` 中生成可分发文件。
-- `pnpm run dev` 使用 `tsx watch src/index.ts` 监听代码变化，便于迭代开发。
+- `pnpm run dev` 使用 `tsc --watch` 持续编译源码。
+- `pnpm run check` 检查格式并构建项目。
 - `pnpm run deploy` 发布软件包；发布前会通过 `prepublishOnly` 自动构建。发布和版本升级属于正式发布操作，不是日常验证步骤。
 
 本软件包要求 Node.js 22 或更高版本。目前没有配置测试或 lint 脚本，因此不要假设仓库中已有测试套件；可运行构建来检查 TypeScript 正确性。

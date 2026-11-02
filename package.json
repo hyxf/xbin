@@ -22,12 +22,13 @@
         "url": "git+https://github.com/hyxf/xbin.git"
     },
     "scripts": {
-        "dev": "tsx watch src/index.ts",
+        "dev": "tsc --watch",
         "build": "tsc",
         "format": "prettier --write \"**/*.{ts,md,json,yaml,yml}\"",
         "format:check": "prettier --check \"**/*.{ts,md,json,yaml,yml}\"",
+        "check": "npm run format:check && npm run build",
         "prepublishOnly": "npm run build",
-        "release:patch": "npm version patch && git push && git push --tags",
+        "release:patch": "npm version patch",
         "deploy": "npm publish"
     },
     "keywords": [
@@ -48,7 +49,6 @@
     "devDependencies": {
         "@types/node": "^20.11.0",
         "prettier": "^3.9.10",
-        "tsx": "^4.21.0",
         "typescript": "^5.9.3"
     }
 }
