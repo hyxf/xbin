@@ -1,7 +1,7 @@
 {
     "name": "@hyxf/xbin",
     "version": "0.0.2",
-    "description": "A TypeScript utility library",
+    "description": "A lightweight TypeScript static file server",
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
@@ -25,9 +25,12 @@
         "dev": "tsc --watch",
         "build": "tsc",
         "format": "prettier --write \"**/*.{ts,md,json,yaml,yml}\"",
-        "format:check": "prettier --check \"**/*.{ts,md,json,yaml,yml}\""
+        "format:check": "prettier --check \"**/*.{ts,md,json,yaml,yml}\"",
+        "check": "pnpm run format:check && pnpm run build"
     },
     "keywords": [
+        "static-file-server",
+        "static-server",
         "typescript",
         "library",
         "esm"
@@ -43,7 +46,7 @@
         "open": "^11.0.0"
     },
     "devDependencies": {
-        "@types/node": "^20.11.0",
+        "@types/node": "^22.0.0",
         "prettier": "^3.9.10",
         "typescript": "^5.9.3"
     }

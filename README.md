@@ -1,20 +1,26 @@
-# xbin
+# @hyxf/xbin
 
-A TypeScript library.
+A lightweight TypeScript static file server for serving a built site from a local directory.
 
 ## Installation
 
 ```bash
-npm install xbin
+npm install @hyxf/xbin
 ```
 
 ## Usage
 
 ```typescript
-import { hello } from 'xbin'
+import { startServer } from '@hyxf/xbin'
 
-console.log(hello('World')) // Hello, World!
+startServer({
+    name: 'My Site',
+    description: 'Local static site server',
+    distDir: './dist',
+})
 ```
+
+The directory must contain `index.html`. The server listens on `127.0.0.1:3000` by default; use `--port` and `--host` to override these settings, or `--no-open` to skip opening a browser.
 
 ## License
 
