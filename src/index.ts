@@ -72,7 +72,7 @@ const MIME_TYPES: MimeTypeMap = {
  * ========================= */
 
 function validatePort(port: number): boolean {
-    return Number.isInteger(port) && port > 0 && port <= 65535
+    return Number.isInteger(port) && port >= 0 && port <= 65535
 }
 
 function validateDistDir(distDir: string, indexFile: string): string {
@@ -124,7 +124,11 @@ function parseCLI(config: CLIConfig): ParsedCLIOptions {
     program
         .name(name)
         .description(description)
-        .option('-p, --port <number>', 'port to listen on', defaultPort)
+        .option(
+            '-p, --port <number>',
+            'port to listen on (0 selects a random available port)',
+            defaultPort,
+        )
         .option('-H, --host <string>', 'host to bind to', defaultHost)
         .option('--no-open', 'do not open browser automatically')
         .parse(process.argv)
@@ -137,7 +141,7 @@ function parseCLI(config: CLIConfig): ParsedCLIOptions {
     const port = Number(options.port)
 
     if (!validatePort(port)) {
-        console.error('❌ Invalid port number (must be 1-65535)')
+        console.error('❌ Invalid port number (must be 0-65535)')
         process.exit(1)
     }
 
@@ -262,7 +266,15 @@ function createStaticServer(config: InternalServerConfig): http.Server {
     })
 
     server.listen(port, host, (): void => {
-        const url = `http://${host}:${port}`
+        const address = server.address()
+        if (!address || typeof address === 'string') {
+            console.error('❌ Could not determine the server address')
+            server.close()
+            process.exit(1)
+            return
+        }
+        const actualPort = address.port
+        const url = `http://${host}:${actualPort}`
         console.log(`🚀 ${name} running at ${url}`)
         console.log(`📁 Serving: ${realDistDir}`)
         console.log('Press Ctrl+C to stop\n')

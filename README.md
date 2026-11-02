@@ -20,7 +20,7 @@ startServer({
 })
 ```
 
-The directory must contain `index.html`. The server listens on `127.0.0.1:3000` by default; use `--port` and `--host` to override these settings, or `--no-open` to skip opening a browser.
+The directory must contain `index.html`. The server listens on `127.0.0.1:3000` by default; use `--port` and `--host` to override these settings, or `--no-open` to skip opening a browser. Set `--port 0` to let the operating system choose an available port; the selected port is shown in the startup URL.
 
 ## License
 
