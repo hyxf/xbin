@@ -1,0 +1,139 @@
+name: Release VSIX
+
+on:
+    push:
+        tags:
+            - 'v*'
+
+jobs:
+    build:
+        runs-on: ubuntu-24.04
+        permissions:
+            contents: read
+        outputs:
+            file: ${{ steps.release.outputs.file }}
+        env:
+            PNPM_CONFIG_NODE_LINKER: hoisted
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: 22
+                  cache: pnpm
+            - run: pnpm install --frozen-lockfile
+            - name: Validate release configuration
+              id: release
+              env:
+                  TAG_NAME: ${{ github.ref_name }}
+                  ASSET_NAME: ${{ vars.VS_UPDATE_ASSET_NAME }}
+                  MINIMUM_VERSION: ${{ vars.VS_UPDATE_MINIMUM_SUPPORTED_VERSION || '0.0.0' }}
+              run: |
+                  node --input-type=module <<'NODE'
+                  import fs from 'node:fs'
+                  const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'))
+                  const { TAG_NAME: tag, ASSET_NAME: asset, MINIMUM_VERSION: minimum } = process.env
+                  const stable = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
+                  const version = tag.startsWith('v') ? tag.slice(1) : ''
+                  if (!stable.test(version) || pkg.version !== version) throw new Error('Tag must be v<stable package.json version>')
+                  if (!stable.test(minimum) || minimum.split('.').map(Number).some((n, i, a) => !Number.isSafeInteger(n))) throw new Error('Invalid minimum supported version')
+                  const compare = (a, b) => { for (let i = 0; i < 3; i++) { const x = BigInt(a.split('.')[i]), y = BigInt(b.split('.')[i]); if (x !== y) return x > y ? 1 : -1 } return 0 }
+                  if (compare(minimum, version) > 0) throw new Error('Minimum supported version exceeds release version')
+                  if (!/^[A-Za-z0-9_.-]+$/.test(asset || '')) throw new Error('Set repository variable VS_UPDATE_ASSET_NAME')
+                  if (typeof pkg.engines?.vscode !== 'string' || !pkg.engines.vscode.trim()) throw new Error('Set engines.vscode in package.json')
+                  fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\nfile=${asset}-${version}.vsix\n`)
+                  NODE
+            - name: Test
+              run: pnpm test
+            - name: Package VSIX
+              env:
+                  VSIX_FILE: ${{ steps.release.outputs.file }}
+              run: pnpm exec vsce package --no-yarn --out "$VSIX_FILE"
+            - name: Verify VSIX size
+              env:
+                  VSIX_FILE: ${{ steps.release.outputs.file }}
+              run: |
+                  if [ "$(stat -c %s "$VSIX_FILE")" -gt 104857600 ]; then
+                    echo 'VSIX exceeds the 100 MiB SDK download limit.' >&2
+                    exit 1
+                  fi
+            - name: Generate checksum and update manifest
+              env:
+                  VERSION: ${{ steps.release.outputs.version }}
+                  VSIX_FILE: ${{ steps.release.outputs.file }}
+                  MINIMUM_VERSION: ${{ vars.VS_UPDATE_MINIMUM_SUPPORTED_VERSION || '0.0.0' }}
+              run: |
+                  sha256sum "$VSIX_FILE" > checksums.txt
+                  mkdir -p pages/update
+                  SHA256="$(sha256sum "$VSIX_FILE" | cut -d ' ' -f 1)"
+                  VSCODE_RANGE="$(node -p "require('./package.json').engines.vscode")"
+                  jq -n --arg version "$VERSION" --arg minimum "$MINIMUM_VERSION" \
+                    --arg published "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+                    --arg repository "$GITHUB_REPOSITORY" --arg file "$VSIX_FILE" \
+                    --arg sha256 "$SHA256" --arg vscode "$VSCODE_RANGE" \
+                    '{schemaVersion: 1, channel: "stable", latestVersion: $version, minimumSupportedVersion: $minimum, publishedAt: $published, releaseNotes: ("https://github.com/" + $repository + "/releases/tag/v" + $version), download: {url: ("https://github.com/" + $repository + "/releases/download/v" + $version + "/" + $file), fileName: $file, sha256: $sha256}, compatibility: {vscode: $vscode}}' > pages/update/stable.json
+            - name: Upload GitHub Pages artifact
+              uses: actions/upload-pages-artifact@v4
+              with:
+                  path: pages
+            - name: Upload release files
+              uses: actions/upload-artifact@v5
+              with:
+                  name: release-files
+                  path: |
+                      ${{ steps.release.outputs.file }}
+                      checksums.txt
+                  if-no-files-found: error
+
+    release:
+        needs: build
+        runs-on: ubuntu-24.04
+        permissions:
+            contents: write
+        steps:
+            - uses: actions/download-artifact@v5
+              with:
+                  name: release-files
+            - name: Create or verify GitHub Release
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  TAG_NAME: ${{ github.ref_name }}
+                  VSIX_FILE: ${{ needs.build.outputs.file }}
+              run: |
+                  sha256sum --check checksums.txt
+                  if gh release view "$TAG_NAME" --json assets,isDraft > release.json 2>/dev/null; then
+                    mkdir existing
+                    for file in "$VSIX_FILE" checksums.txt; do
+                      if jq -e --arg file "$file" '.assets | any(.name == $file)' release.json > /dev/null; then
+                        gh release download "$TAG_NAME" --dir existing --pattern "$file"
+                        cmp "$file" "existing/$file"
+                      else
+                        gh release upload "$TAG_NAME" "$file"
+                      fi
+                    done
+                    if jq -e '.isDraft' release.json > /dev/null; then
+                      gh release edit "$TAG_NAME" --draft=false
+                    fi
+                  else
+                    gh release create "$TAG_NAME" "$VSIX_FILE" checksums.txt --verify-tag --generate-notes --title "$TAG_NAME"
+                  fi
+
+    deploy:
+        needs: [build, release]
+        runs-on: ubuntu-24.04
+        permissions:
+            pages: write
+            id-token: write
+        concurrency:
+            group: github-pages
+            cancel-in-progress: false
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - uses: actions/configure-pages@v5
+            - uses: actions/deploy-pages@v4
+              id: deployment

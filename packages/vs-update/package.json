@@ -31,7 +31,8 @@
     },
     "description": "Update checking and VSIX installation for VS Code extensions",
     "files": [
-        "dist"
+        "dist",
+        "templates"
     ],
     "repository": {
         "type": "git",

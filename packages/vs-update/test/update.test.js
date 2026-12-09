@@ -8,6 +8,7 @@ import {
     UpdateService,
     parseUpdateManifest,
     downloadUpdate,
+    shouldSkipAutomaticUpdate,
 } from '../dist/updateService.js'
 import { downloadAndInstallUpdate } from '../dist/updateInstaller.js'
 
@@ -45,6 +46,10 @@ test('checks versions, compatibility, and preserves metadata query parameters', 
     const result = await service.check('0.9.0', '1.95.0')
     assert.equal(result.kind, 'available')
     assert.equal(result.update.mandatory, true)
+    assert.equal(shouldSkipAutomaticUpdate(result.update, '1.2.0'), false)
+    const optional = await service.check('1.0.0', '1.95.0')
+    assert.equal(shouldSkipAutomaticUpdate(optional.update, '1.2.0'), true)
+    assert.equal(shouldSkipAutomaticUpdate(optional.update, '1.1.0'), false)
     assert.equal(requestUrl.searchParams.get('channel'), 'stable')
     assert.ok(requestUrl.searchParams.has('t'))
     assert.equal((await service.check('1.2.0', '1.95.0')).kind, 'upToDate')

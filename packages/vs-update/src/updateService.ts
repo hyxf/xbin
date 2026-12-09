@@ -1,6 +1,7 @@
 import * as https from 'node:https'
 import * as semver from 'semver'
 import type {
+    AvailableUpdate,
     UpdateCheckResult,
     UpdateHttpResponse,
     UpdateManifest,
@@ -35,6 +36,13 @@ export interface UpdateServiceOptions extends ReleasePolicy, NetworkOptions {
 }
 const REQUEST_TIMEOUT_MS = 5_000
 const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024
+
+export function shouldSkipAutomaticUpdate(
+    update: AvailableUpdate,
+    ignoredVersion: string | undefined,
+): boolean {
+    return !update.mandatory && ignoredVersion === update.manifest.latestVersion
+}
 
 export class UpdateService {
     constructor(private readonly options: UpdateServiceOptions) {

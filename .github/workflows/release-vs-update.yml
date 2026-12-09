@@ -11,14 +11,13 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v4
-            - uses: pnpm/setup@v3
+            - uses: pnpm/action-setup@v4
               with:
                   version: 12.15.0
                   install: false
             - uses: actions/setup-node@v4
               with:
                   node-version: 24
-                  registry-url: https://registry.npmjs.org
             - name: Verify tag matches package version
               working-directory: packages/vs-update
               run: node -e "if (process.env.GITHUB_REF_NAME !== 'vs-update-v' + require('./package.json').version) throw new Error('Tag must match package version')"

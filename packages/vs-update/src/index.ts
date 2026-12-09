@@ -4,7 +4,11 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import type { AvailableUpdate } from './types.js'
 import { downloadAndInstallUpdate } from './updateInstaller.js'
-import { downloadUpdate, UpdateService } from './updateService.js'
+import {
+    downloadUpdate,
+    shouldSkipAutomaticUpdate,
+    UpdateService,
+} from './updateService.js'
 
 export interface UpdateOptions {
     metadataUrl: string
@@ -53,8 +57,10 @@ export function activateUpdateFeature(
             }
             if (
                 !manual &&
-                context.globalState.get<string>(ignoredVersion) ===
-                    result.update.manifest.latestVersion
+                shouldSkipAutomaticUpdate(
+                    result.update,
+                    context.globalState.get<string>(ignoredVersion),
+                )
             ) {
                 return
             }
