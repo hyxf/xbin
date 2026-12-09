@@ -1,79 +1,93 @@
 # @hyxf/vs-update
 
-VS Code 扩展更新组件，支持读取 stable 更新清单、检查版本与 VS Code 兼容性、校验并安装 VSIX，以及注册更新检查命令和启动时检查。
+为 VS Code 扩展提供手动更新检查。调用 `checkForUpdates` 后，组件会检查扩展版本，提示用户更新或取消，并在用户同意后下载、校验和安装 VSIX。没有更新或发生错误时会显示消息。
 
-## VS Code 接入
+## 集成步骤
 
-在扩展的激活函数中调用，配置与发布流程一致的清单地址、GitHub 仓库和 VSIX 文件名前缀：
+### 1. 添加依赖
 
-```typescript
-import { activateUpdateFeature } from '@hyxf/vs-update/vscode'
+本包是私有工作区包，尚未发布。将扩展放在能够访问本包的 pnpm 工作区内，并在扩展的 `package.json` 中添加：
 
-activateUpdateFeature(context, {
-    metadataUrl: 'https://hyxf.github.io/project-atlas-vs/update/stable.json',
-    repository: 'hyxf/project-atlas-vs',
-    assetName: 'project-atlas-vs',
-    displayName: 'Project Atlas',
-    command: 'project-atlas.checkForUpdates',
-    configurationSection: 'projectAtlas.update',
-    statePrefix: 'projectAtlas.update',
-})
+```json
+{
+    "dependencies": {
+        "@hyxf/vs-update": "workspace:*"
+    }
+}
 ```
 
-扩展需自行在 `package.json` 中声明命令和 `<configurationSection>.enabled`、`<configurationSection>.autoCheck` 设置。`statePrefix` 用于保存上次检查时间和忽略的版本，使用上例可沿用 Project Atlas 的已有状态。默认启动延迟为 15 秒、检查间隔为 24 小时，可分别通过 `startupDelayMs`、`checkIntervalMs` 配置。
+在工作区根目录执行 `pnpm install`，并在打包扩展前构建此包：`pnpm --filter @hyxf/vs-update build`。本包输出 ESM；扩展的构建工具必须支持 ESM 依赖，并将 `vscode` 作为外部模块。运行环境要求 Node.js 22 或更高版本。
 
-使用其他发布服务时，可以将 `repository` 和 `assetName` 替换为 `releaseLocations`：
+### 2. 声明命令
 
-```typescript
-releaseLocations: (version) => ({
-    fileName: `extension-${version}.vsix`,
-    downloadUrl: `https://downloads.example.com/releases/${version}/extension-${version}.vsix`,
-    releaseNotesUrl: `https://docs.example.com/releases/${version}`,
-}),
+在扩展的 `package.json` 中合并以下配置。命令 ID 要与下一步的注册代码一致：
+
+```json
+{
+    "contributes": {
+        "commands": [
+            {
+                "command": "myExtension.checkForUpdates",
+                "title": "My Extension: Check for Updates"
+            }
+        ]
+    },
+    "activationEvents": ["onCommand:myExtension.checkForUpdates"]
+}
 ```
 
-返回的地址和文件名是可信的预期值，清单中的对应字段必须完全匹配；文件名必须是 `.vsix` 文件名，两个地址必须为不含凭据的 HTTPS URL。不要直接将清单内的地址作为可信预期值。
+### 3. 注册命令
 
-可选配置如下：
+在扩展入口的 `activate` 函数中注册命令。保留项目已有的激活逻辑，并将以下配置值替换为实际发布信息：
 
-| 选项               | 默认值          | 说明                                         |
-| ------------------ | --------------- | -------------------------------------------- |
-| `requestTimeoutMs` | `5000`          | 清单和下载请求的超时时间，单位毫秒           |
-| `maxManifestBytes` | `1048576`       | 清单响应的最大字节数                         |
-| `maxDownloadBytes` | `104857600`     | VSIX 下载的最大字节数                        |
-| `maxRedirects`     | `5`             | 下载时允许的最大重定向次数                   |
-| `userAgent`        | `vs-update`     | HTTP 请求的 User-Agent                       |
-| `cacheBust`        | `true`          | 是否在清单 URL 添加或覆盖 `t` 查询参数       |
-| `request`          | 内置 HTTPS 请求 | 注入自定义清单请求，负责自身的超时和大小限制 |
-| `startupDelayMs`   | `15000`         | VS Code 启动后延迟检查的毫秒数               |
-| `checkIntervalMs`  | `86400000`      | 自动检查的最短间隔，单位毫秒                 |
+```typescript
+import * as vscode from 'vscode'
+import { checkForUpdates } from '@hyxf/vs-update'
 
-此包输出 ESM；CommonJS 扩展需要使用支持 ESM 依赖的打包工具或兼容的运行方式，并将 VS Code 的 `vscode` 模块作为外部依赖。`@hyxf/vs-update/vscode` 只能在 VS Code 扩展宿主中加载。当前包为私有工作区包，尚未发布。
+export function activate(context: vscode.ExtensionContext): void {
+    context.subscriptions.push(
+        vscode.commands.registerCommand('myExtension.checkForUpdates', () =>
+            checkForUpdates(context, {
+                metadataUrl: 'https://example.com/stable.json',
+                repository: 'hyxf/project-atlas-vs',
+                assetName: 'project-atlas-vs',
+                displayName: 'Project Atlas',
+            }),
+        ),
+    )
+}
+```
 
-## 清单格式与信任边界
+- `metadataUrl`：通过 HTTPS 提供更新清单的地址。
+- `repository`：GitHub 仓库，格式为 `owner/repository`。
+- `assetName`：GitHub Release 中 VSIX 文件名的前缀，不含版本号和扩展名。
+- `displayName`：提示消息中显示的扩展名称。
+
+组件从 `context.extension.packageJSON.version` 读取已安装的扩展版本，从 `vscode.version` 检查兼容性。它不会自行注册命令或定时检查；用户从命令面板运行上述命令时才会检查。取消或关闭提示不会安装更新。
+
+### 4. 发布更新清单和 VSIX
+
+先将 VSIX 上传到对应 GitHub Release，再在 `metadataUrl` 提供以下 JSON 响应。示例来自 Project Atlas，集成其他扩展时应根据实际发布信息替换对应值。
 
 ```json
 {
     "schemaVersion": 1,
     "channel": "stable",
-    "latestVersion": "0.6.0",
-    "minimumSupportedVersion": "0.4.0",
-    "publishedAt": "2026-09-20T10:00:00.000Z",
-    "releaseNotes": "https://github.com/hyxf/project-atlas-vs/releases/tag/v0.6.0",
+    "latestVersion": "1.6.4",
+    "minimumSupportedVersion": "0.0.0",
+    "publishedAt": "2026-11-26T16:36:40Z",
+    "releaseNotes": "https://github.com/hyxf/project-atlas-vs/releases/tag/v1.6.4",
     "download": {
-        "url": "https://github.com/hyxf/project-atlas-vs/releases/download/v0.6.0/project-atlas-vs-0.6.0.vsix",
-        "fileName": "project-atlas-vs-0.6.0.vsix",
-        "sha256": "<64 位十六进制 SHA-256>"
+        "url": "https://github.com/hyxf/project-atlas-vs/releases/download/v1.6.4/project-atlas-vs-1.6.4.vsix",
+        "fileName": "project-atlas-vs-1.6.4.vsix",
+        "sha256": "77fa2fb15675695d16c08595c02cfbc440c0feb6b2cb8334ec6b5a57e93214ea"
     },
-    "compatibility": { "vscode": ">=1.90.0" }
+    "compatibility": {
+        "vscode": ">=1.134.0"
+    }
 }
 ```
 
-更新清单必须使用 HTTPS；下载地址、文件名和发行说明地址必须与配置的发布规则严格匹配。下载后会核对清单中的 SHA-256，再通过 VS Code 安装。校验和来自清单本身，清单没有独立签名，调用方必须确保清单来源可信。
+接口必须返回 HTTP 200 和上述结构的 JSON。`schemaVersion` 固定为 `1`，`channel` 固定为 `stable`；`latestVersion` 和可选的 `minimumSupportedVersion` 使用语义化版本，`publishedAt` 使用日期字符串，`compatibility.vscode` 使用有效的 semver 版本范围。`download.sha256` 是 VSIX 内容的 64 位十六进制 SHA-256。除 `minimumSupportedVersion` 外，上例字段均为必需。
 
-无需 VS Code UI 时，可从包根入口使用 `UpdateService`、`parseUpdateManifest`、`downloadUpdate` 和 `downloadAndInstallUpdate`。`UpdateService` 的 `request` 配置可注入清单请求，安装函数也支持注入下载和安装回调。
-直接调用 `downloadUpdate` 时，可通过第三个参数传入上述网络选项。
-
-```bash
-pnpm --filter @hyxf/vs-update test
-```
+`releaseNotes`、`download.url` 和 `download.fileName` 必须与配置和 `latestVersion` 完全匹配：标签使用 `v<版本>`，资源文件名使用 `<assetName>-<版本>.vsix`。组件会在清单 URL 添加或覆盖 `t` 查询参数以避免缓存，服务端需要允许该参数。下载后会核对清单中的 SHA-256；校验和来自清单，调用方须确保清单来源可信。

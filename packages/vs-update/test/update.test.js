@@ -7,9 +7,9 @@ import { test } from 'node:test'
 import {
     UpdateService,
     parseUpdateManifest,
-    downloadAndInstallUpdate,
     downloadUpdate,
-} from '../dist/index.js'
+} from '../dist/updateService.js'
+import { downloadAndInstallUpdate } from '../dist/updateInstaller.js'
 
 const options = {
     metadataUrl: 'https://example.com/stable.json?channel=stable',
