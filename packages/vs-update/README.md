@@ -1,71 +1,132 @@
 # @hyxf/vs-update
 
-为 VS Code 扩展提供手动更新检查。调用 `checkForUpdates` 后，组件会检查扩展版本，提示用户更新或取消，并在用户同意后下载、校验和安装 VSIX。没有更新或发生错误时会显示消息。
+为 VS Code 扩展注册更新命令，并在启动后自动检查更新。组件处理版本比较、提示、下载、SHA-256 校验和 VSIX 安装。
 
 ## 集成步骤
 
 ### 1. 添加依赖
 
-本包是私有工作区包，尚未发布。将扩展放在能够访问本包的 pnpm 工作区内，并在扩展的 `package.json` 中添加：
+本包是私有包，尚未发布。在同一 pnpm 工作区中可使用 `"@hyxf/vs-update": "workspace:*"`；跨工作区接入时，需要将本包作为本地依赖或通过私有包仓库分发，并确保打包时包含它及其运行时依赖。先在本仓库执行 `pnpm --filter @hyxf/vs-update build`。
+
+本包输出 ESM，要求 Node.js 22 或更高版本；扩展的构建工具需支持 ESM 依赖，打包时将 `vscode` 设为外部模块。CommonJS 扩展可通过支持 ESM 的打包工具接入，或在支持 ESM 的扩展宿主中使用动态 `import()`；实际发布前需验证 VSIX 包含依赖且能在目标 VS Code 中加载。
+
+### 2. 声明命令和配置
+
+在扩展的 `package.json` 中合并以下内容，名称须与下一步的配置一致：
 
 ```json
 {
-    "dependencies": {
-        "@hyxf/vs-update": "workspace:*"
-    }
-}
-```
-
-在工作区根目录执行 `pnpm install`，并在打包扩展前构建此包：`pnpm --filter @hyxf/vs-update build`。本包输出 ESM；扩展的构建工具必须支持 ESM 依赖，并将 `vscode` 作为外部模块。运行环境要求 Node.js 22 或更高版本。
-
-### 2. 声明命令
-
-在扩展的 `package.json` 中合并以下配置。命令 ID 要与下一步的注册代码一致：
-
-```json
-{
+    "activationEvents": ["onStartupFinished"],
     "contributes": {
         "commands": [
             {
                 "command": "myExtension.checkForUpdates",
-                "title": "My Extension: Check for Updates"
+                "title": "Check for Updates"
             }
-        ]
-    },
-    "activationEvents": ["onCommand:myExtension.checkForUpdates"]
+        ],
+        "configuration": {
+            "properties": {
+                "myExtension.update.enabled": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Enable automatic update checks."
+                },
+                "myExtension.update.autoCheck": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Check for updates after startup."
+                }
+            }
+        }
+    }
 }
 ```
 
-### 3. 注册命令
+### 3. 激活更新功能
 
-在扩展入口的 `activate` 函数中注册命令。保留项目已有的激活逻辑，并将以下配置值替换为实际发布信息：
+在扩展的 `activate` 函数中调用一次；SDK 会注册命令并将其清理操作放入 `context.subscriptions`。
 
 ```typescript
 import * as vscode from 'vscode'
-import { checkForUpdates } from '@hyxf/vs-update'
+import { activateUpdateFeature } from '@hyxf/vs-update'
 
 export function activate(context: vscode.ExtensionContext): void {
-    context.subscriptions.push(
-        vscode.commands.registerCommand('myExtension.checkForUpdates', () =>
-            checkForUpdates(context, {
-                metadataUrl: 'https://example.com/stable.json',
-                repository: 'hyxf/project-atlas-vs',
-                assetName: 'project-atlas-vs',
-                displayName: 'Project Atlas',
-            }),
-        ),
-    )
+    activateUpdateFeature(context, {
+        metadataUrl:
+            'https://hyxf.github.io/project-atlas-vs/update/stable.json',
+        repository: 'hyxf/project-atlas-vs',
+        assetName: 'project-atlas-vs',
+        displayName: 'Project Atlas',
+        command: 'myExtension.checkForUpdates',
+        configurationSection: 'myExtension.update',
+        statePrefix: 'myExtension.update',
+    })
 }
 ```
 
-- `metadataUrl`：通过 HTTPS 提供更新清单的地址。
-- `repository`：GitHub 仓库，格式为 `owner/repository`。
-- `assetName`：GitHub Release 中 VSIX 文件名的前缀，不含版本号和扩展名。
-- `displayName`：提示消息中显示的扩展名称。
+`metadataUrl` 是 HTTPS 清单地址；`repository` 为 GitHub 的 `owner/repository`；`assetName` 是 VSIX 文件名前缀；`displayName` 用于提示。`command` 为注册的命令 ID，`configurationSection` 用于读取 `enabled` 和 `autoCheck`，`statePrefix` 用于保存上次检查时间及忽略的版本。迁移已有状态时使用原有前缀，例如 Project Atlas 使用 `projectAtlas.update`，命令使用 `project-atlas.checkForUpdates`。
 
-组件从 `context.extension.packageJSON.version` 读取已安装的扩展版本，从 `vscode.version` 检查兼容性。它不会自行注册命令或定时检查；用户从命令面板运行上述命令时才会检查。取消或关闭提示不会安装更新。
+两个配置均为 true 时，启动后延迟 15 秒检查，成功检查后 24 小时内不再自动检查。自动检查没有更新或失败时保持静默；手动命令显示进度和结果，且不受自动检查配置影响。普通更新可选择立即更新、查看发行说明、稍后处理或忽略该版本；低于清单中的最低支持版本时显示模态提示。被忽略的版本在自动检查时跳过，手动检查仍会显示。检查进行时重复调用会被忽略。
 
-### 4. 发布更新清单和 VSIX
+## API 契约
+
+包根入口只提供一个运行时 API：
+
+```typescript
+function activateUpdateFeature(
+    context: vscode.ExtensionContext,
+    options: UpdateOptions,
+): void
+```
+
+该函数同步注册命令并按条件安排一次启动检查，不返回检查结果或控制器。所有选项均为必填字符串：
+
+| 参数                   | 契约                                                                                                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `context`              | 当前扩展的 `ExtensionContext`；版本取自 `context.extension.packageJSON.version`，状态保存到 `globalState`。 |
+| `metadataUrl`          | 不含用户名和密码的 HTTPS 清单 URL；请求时保留已有查询参数，添加或覆盖 `t`。                                 |
+| `repository`           | GitHub 的 `owner/repository`；两段均只允许字母、数字、下划线、点和连字符。                                  |
+| `assetName`            | VSIX 文件名前缀，只允许字母、数字、下划线、点和连字符。                                                     |
+| `displayName`          | 更新提示中显示的扩展名称。                                                                                  |
+| `command`              | SDK 要注册的 VS Code 命令 ID，须与扩展声明的命令一致。                                                      |
+| `configurationSection` | 配置节前缀；SDK 读取该节的 `enabled` 和 `autoCheck`，缺省均为 `true`。                                      |
+| `statePrefix`          | 状态键前缀；不同更新功能应使用各自的前缀，迁移时沿用旧前缀。                                                |
+
+初始化时无效的 URL 或发布配置会同步抛错。一次扩展激活中只调用一次，并移除同一命令的旧注册；SDK 自行注册命令，调用方无需再次注册。要启用启动检查，扩展必须在启动时激活；仅在命令触发时激活会延迟 SDK 的初始化。
+
+## 行为与状态契约
+
+| 场景             | 行为                                                                                                                                               |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 初始化           | 若 `enabled`、`autoCheck` 均为 true 且上次成功检查距今至少 24 小时，安排一次 15 秒后的检查；销毁订阅会取消尚未触发的计时器。配置只在初始化时读取。 |
+| 手动执行命令     | 不受上述两个配置和 24 小时间隔限制；显示检查进度，无更新时显示当前版本，检查失败时显示错误。                                                       |
+| 自动检查         | 无更新、检查失败或最新版本已被忽略时不显示提示；它是启动时的一次检查，不是持续的周期定时器。                                                       |
+| 有新版本         | 当前 VS Code 不满足清单中的兼容范围时视为检查失败；满足时显示更新提示。                                                                            |
+| 普通更新         | 可选择 `Upgrade Now`、`View Release Notes`、`Later` 或 `Ignore This Version`；关闭提示相当于不执行操作。                                           |
+| 低于最低支持版本 | 提示为模态，提供 `Upgrade Now` 和 `View Release Notes`；仍可关闭提示。自动检查对已忽略版本仍会跳过。                                               |
+| 选择安装         | 下载并校验 SHA-256，再通过 VS Code 的 VSIX 安装命令安装；失败时显示错误，临时文件在安装结束后尽力清理。                                            |
+| 检查正在进行     | 重复触发的手动或自动检查直接返回，不排队；提示和安装期间也视为检查进行中。                                                                         |
+
+成功获得检查结果后，无论是否发现更新、是否忽略该版本，都会更新检查时间；请求、解析或兼容性检查失败时不更新时间。状态键为：
+
+- `<statePrefix>.lastCheckAt`：最近一次成功检查的毫秒时间戳。
+- `<statePrefix>.ignoredVersion`：用户选择忽略的版本字符串；仅自动检查使用，手动检查仍会提示。
+
+默认网络限制：清单最大 1 MiB，VSIX 最大 100 MiB，请求超时 5 秒，下载最多跟随 5 次 HTTPS 重定向；默认 User-Agent 为 `vs-update`。这些值目前没有通过公开 API 配置，清单请求不跟随重定向。
+
+## 迁移和验收
+
+从已有更新模块迁移时，先确认目标扩展具备相同的 GitHub Release 和清单格式，再按以下步骤操作：
+
+1. 替换激活入口中的旧更新模块调用为 `activateUpdateFeature`，传入现有命令、配置节和状态前缀；删除旧命令注册，避免重复注册。
+2. 保留扩展已有的命令、配置声明和启动激活事件。Project Atlas 分别使用 `project-atlas.checkForUpdates`、`projectAtlas.update` 和 `projectAtlas.update`。
+3. 完成包依赖和 ESM 加载配置，确认构建产物及打包后的 VSIX 含有 SDK 与运行时依赖；在目标 VS Code 的扩展宿主中验证加载。
+4. 验证手动检查、启动检查及关闭自动检查；分别验证无更新、错误、可用更新、忽略版本、最低支持版本提示、发行说明和取消操作。
+5. 使用受控发布验证下载、SHA-256 错误、安装及临时文件清理；验证迁移后旧的检查时间和忽略版本仍生效。
+
+SDK 的自动化测试只覆盖部分核心逻辑；接入方应完成上述扩展宿主及打包验证，再认定迁移完成。
+
+## 更新清单和 VSIX 发布契约
 
 先将 VSIX 上传到对应 GitHub Release，再在 `metadataUrl` 提供以下 JSON 响应。示例来自 Project Atlas，集成其他扩展时应根据实际发布信息替换对应值。
 
