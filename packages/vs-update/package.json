@@ -9,17 +9,27 @@
         ".": {
             "types": "./dist/index.d.ts",
             "import": "./dist/index.js"
+        },
+        "./vscode": {
+            "types": "./dist/vscode.d.ts",
+            "import": "./dist/vscode.js"
         }
     },
     "scripts": {
         "dev": "tsc --watch",
-        "build": "tsc"
+        "build": "tsc",
+        "test": "pnpm run build && node --test test/*.test.js"
     },
     "engines": {
         "node": ">=22.0.0"
     },
     "devDependencies": {
         "@types/node": "^22.0.0",
+        "@types/semver": "^7.8.0",
+        "@types/vscode": "^1.146.0",
         "typescript": "^5.9.3"
+    },
+    "dependencies": {
+        "semver": "^7.8.6"
     }
 }

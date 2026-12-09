@@ -5,7 +5,7 @@
 ## 工作区开发
 
 本仓库使用 pnpm workspace 管理多个包：`packages/xbin` 是 `@hyxf/xbin`，
-`packages/vs-update` 是尚未实现具体功能的私有子项目。
+`packages/vs-update` 是可复用的 VS Code 扩展升级组件，接入方式见其 [README](packages/vs-update/README.md)。
 
 ```bash
 pnpm install
