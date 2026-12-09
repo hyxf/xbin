@@ -155,4 +155,4 @@ SDK 的自动化测试只覆盖部分核心逻辑；接入方应完成上述扩�
 
 ## 发布维护
 
-发布前更新本包的 `package.json` 版本并提交，运行 `pnpm --filter @hyxf/vs-update test`。推送与版本完全匹配的标签（例如 `vs-update-v0.0.1`）会触发 `.github/workflows/release-vs-update.yml`；该流程构建并测试本包、检查打包内容后发布到 npm。发布前须在 npm 为 `@hyxf/vs-update` 配置该仓库和工作流的 Trusted Publisher，并确认发布权限和版本可用。此流程不发布仓库中的其他包。
+发布前更新本包的 `package.json` 版本并提交，运行 `pnpm --filter @hyxf/vs-update test`。将分支提交并推送后，在仓库根目录运行 `pnpm release:vs-update`。脚本要求工作区干净、当前分支与上游一致，并根据包版本创建和推送标签（例如 `vs-update-v0.0.1`）；标签会触发 `.github/workflows/release-vs-update.yml`；该流程构建并测试本包、检查打包内容后发布到 npm。发布前须在 npm 为 `@hyxf/vs-update` 配置该仓库和工作流的 Trusted Publisher，并确认发布权限和版本可用。此流程不发布仓库中的其他包。
