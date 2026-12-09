@@ -155,4 +155,12 @@ SDK 的自动化测试只覆盖部分核心逻辑；接入方应完成上述扩�
 
 ## 发布维护
 
-发布前更新本包的 `package.json` 版本并提交，运行 `pnpm --filter @hyxf/vs-update test`。将分支提交并推送后，在仓库根目录运行 `pnpm release:vs-update`。脚本要求工作区干净、当前分支与上游一致，并根据包版本创建和推送标签（例如 `vs-update-v0.0.1`）；标签会触发 `.github/workflows/release-vs-update.yml`；该流程构建并测试本包、检查打包内容后发布到 npm。发布前须在 npm 为 `@hyxf/vs-update` 配置该仓库和工作流的 Trusted Publisher，并确认发布权限和版本可用。此流程不发布仓库中的其他包。
+先提交并推送现有改动，再在仓库根目录运行：
+
+```bash
+pnpm release:vs-update        # 补丁版本，例如 0.0.1 → 0.0.2
+pnpm release:vs-update minor  # 次版本，例如 0.0.1 → 0.1.0
+pnpm release:vs-update major  # 主版本，例如 0.0.1 → 1.0.0
+```
+
+脚本要求工作区干净、当前分支与本地记录的 `origin` 上游一致，且当前包版本为稳定版本。它更新版本、创建提交和 `vs-update-v<版本>` 标签，再以原子推送方式同时推送分支和标签。请先获取远端最新状态；如果脚本失败，检查本地工作区、提交和标签后再重试。标签触发 `.github/workflows/release-vs-update.yml`，该流程构建并测试本包、检查打包内容后发布到 npm。发布前须在 npm 为 `@hyxf/vs-update` 配置该仓库和工作流的 Trusted Publisher，并确认发布权限和版本可用。此流程不发布仓库中的其他包。
