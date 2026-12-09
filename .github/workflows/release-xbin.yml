@@ -1,8 +1,8 @@
-name: Publish to npm (OIDC)
+name: Publish xbin to npm
 on:
     push:
         tags:
-            - 'v*'
+            - 'xbin-v*'
 permissions:
     contents: read
     id-token: write
@@ -19,11 +19,14 @@ jobs:
               with:
                   node-version: 24
                   registry-url: https://registry.npmjs.org
-            - name: Set package version from tag
-              run: npm pkg set "version=${GITHUB_REF_NAME#v}"
+            - name: Verify tag matches package version
               working-directory: packages/xbin
+              run: node -e "if (process.env.GITHUB_REF_NAME !== 'xbin-v' + require('./package.json').version) throw new Error('Tag must match package version')"
             - run: pnpm install --frozen-lockfile
-            - run: pnpm run build
+            - run: pnpm --filter @hyxf/xbin build
+            - name: Inspect package contents
+              run: npm pack --dry-run
+              working-directory: packages/xbin
             - run: npm install --global npm@^11.5.1
             - run: npm publish --access public
               working-directory: packages/xbin

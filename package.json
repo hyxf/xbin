@@ -8,7 +8,8 @@
         "format": "prettier --write \"**/*.{ts,md,json,yaml,yml}\"",
         "format:check": "prettier --check \"**/*.{ts,md,json,yaml,yml}\"",
         "check": "pnpm run format:check && pnpm run build",
-        "release:vs-update": "node scripts/release-vs-update.mjs"
+        "release:vs-update": "node scripts/release.mjs vs-update",
+        "release:xbin": "node scripts/release.mjs xbin"
     },
     "engines": {
         "node": ">=22.0.0"

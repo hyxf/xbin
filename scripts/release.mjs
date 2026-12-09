@@ -3,16 +3,18 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const packageFile = new URL(
-    '../packages/vs-update/package.json',
-    import.meta.url,
-)
-const increment = process.argv[2] ?? 'patch'
+const packageName = process.argv[2]
+const increment = process.argv[3] ?? 'patch'
+if (!['xbin', 'vs-update'].includes(packageName)) {
+    throw new Error('Usage: node scripts/release.mjs <xbin|vs-update> [patch|minor|major]')
+}
+const packagePath = `packages/${packageName}/package.json`
+const packageFile = new URL(`../${packagePath}`, import.meta.url)
 if (
     !['patch', 'minor', 'major'].includes(increment) ||
-    process.argv.length > 3
+    process.argv.length > 4
 ) {
-    throw new Error('Usage: pnpm release:vs-update [patch|minor|major]')
+    throw new Error('Usage: node scripts/release.mjs <xbin|vs-update> [patch|minor|major]')
 }
 const git = (...args) =>
     execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
@@ -54,7 +56,7 @@ if (increment === 'major') {
     patch = 0
 } else patch++
 const version = `${major}.${minor}.${patch}`
-const tag = `vs-update-v${version}`
+const tag = `${packageName}-v${version}`
 if (git('tag', '--list', tag))
     throw new Error(`Tag ${tag} already exists locally.`)
 const updated = source.replace(
@@ -63,10 +65,10 @@ const updated = source.replace(
 )
 if (updated === source) throw new Error('Could not update the package version.')
 writeFileSync(packageFile, updated)
-console.log(`Bumped @hyxf/vs-update to ${version}.`)
+console.log(`Bumped @hyxf/${packageName} to ${version}.`)
 try {
-    git('add', 'packages/vs-update/package.json')
-    git('commit', '-m', `chore: release vs-update ${version}`)
+    git('add', packagePath)
+    git('commit', '-m', `chore: release ${packageName} ${version}`)
     git('tag', tag)
     git(
         'push',
@@ -82,5 +84,5 @@ try {
     throw error
 }
 console.log(
-    `Pushed ${tag}; the vs-update release workflow will publish the package.`,
+    `Pushed ${tag}; the ${packageName} release workflow will publish the package.`,
 )

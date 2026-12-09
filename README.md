@@ -13,7 +13,21 @@ pnpm run build
 pnpm --filter @hyxf/vs-update run dev
 ```
 
-根目录的构建命令会构建所有工作区包。现有的标签发布流程仍只发布 `@hyxf/xbin`。
+根目录的构建命令会构建所有工作区包。
+
+## 发布 xbin
+
+先提交并推送现有改动，再运行以下命令之一：
+
+```bash
+pnpm release:xbin        # 补丁版本
+pnpm release:xbin minor  # 次版本
+pnpm release:xbin major  # 主版本
+```
+
+脚本要求工作区干净，当前分支与本地记录的 `origin` 上游一致，且包版本为稳定版本。请先获取远端最新状态。脚本会更新版本、创建提交和 `xbin-v<版本>` 标签，再原子推送分支与标签；失败时检查本地工作区、提交和标签后再重试。
+
+标签触发 `.github/workflows/release-xbin.yml`，工作流验证版本、构建包并检查打包内容后发布到 npm。需为 `@hyxf/xbin` 配置对应仓库和工作流的 npm Trusted Publisher，确认账号权限和版本可用。`vs-update` 使用独立的发布脚本和标签。
 
 ## 环境要求
 
