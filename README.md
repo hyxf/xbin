@@ -2,6 +2,19 @@
 
 一个轻量级 TypeScript 静态文件服务器，用于从本地目录提供构建好的网站。
 
+## 工作区开发
+
+本仓库使用 pnpm workspace 管理多个包：`packages/xbin` 是 `@hyxf/xbin`，
+`packages/vs-update` 是尚未实现具体功能的私有子项目。
+
+```bash
+pnpm install
+pnpm run build
+pnpm --filter @hyxf/vs-update run dev
+```
+
+根目录的构建命令会构建所有工作区包。现有的标签发布流程仍只发布 `@hyxf/xbin`。
+
 ## 环境要求
 
 - Node.js 22 或更高版本

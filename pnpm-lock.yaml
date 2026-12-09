@@ -165,6 +165,21 @@ settings:
 importers:
 
   .:
+    devDependencies:
+      prettier:
+        specifier: ^3.9.10
+        version: 3.9.10
+
+  packages/vs-update:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.20.5
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
+
+  packages/xbin:
     dependencies:
       commander:
         specifier: ^14.0.2
@@ -176,9 +191,6 @@ importers:
       '@types/node':
         specifier: ^22.0.0
         version: 22.20.5
-      prettier:
-        specifier: ^3.9.10
-        version: 3.9.10
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

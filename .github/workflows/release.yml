@@ -21,7 +21,9 @@ jobs:
                   registry-url: https://registry.npmjs.org
             - name: Set package version from tag
               run: npm pkg set "version=${GITHUB_REF_NAME#v}"
+              working-directory: packages/xbin
             - run: pnpm install --frozen-lockfile
             - run: pnpm run build
             - run: npm install --global npm@^11.5.1
             - run: npm publish --access public
+              working-directory: packages/xbin

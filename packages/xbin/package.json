@@ -1,0 +1,56 @@
+{
+    "name": "@hyxf/xbin",
+    "version": "0.0.5",
+    "description": "A lightweight TypeScript static file server",
+    "type": "module",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+        ".": {
+            "types": "./dist/index.d.ts",
+            "import": "./dist/index.js"
+        },
+        "./cli": {
+            "types": "./dist/cli.d.ts",
+            "import": "./dist/cli.js"
+        }
+    },
+    "files": [
+        "dist"
+    ],
+    "sideEffects": false,
+    "author": "hyxf",
+    "license": "MIT",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/hyxf/xbin.git"
+    },
+    "scripts": {
+        "dev": "tsc --watch",
+        "build": "tsc"
+    },
+    "keywords": [
+        "static-file-server",
+        "static-server",
+        "typescript",
+        "library",
+        "esm"
+    ],
+    "engines": {
+        "node": ">=22.0.0"
+    },
+    "publishConfig": {
+        "access": "public"
+    },
+    "peerDependencies": {
+        "@types/node": ">=22.0.0"
+    },
+    "dependencies": {
+        "commander": "^14.0.2",
+        "open": "^11.0.0"
+    },
+    "devDependencies": {
+        "@types/node": "^22.0.0",
+        "typescript": "^5.9.3"
+    }
+}
