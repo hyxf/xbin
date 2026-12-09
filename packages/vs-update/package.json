@@ -1,7 +1,8 @@
 {
     "name": "@hyxf/vs-update",
-    "version": "0.0.0",
-    "private": true,
+    "version": "0.0.1",
+    "private": false,
+    "license": "MIT",
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
