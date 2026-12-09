@@ -1,0 +1,32 @@
+name: Publish vs-update to npm
+on:
+    push:
+        tags:
+            - 'vs-update-v*'
+permissions:
+    contents: read
+    id-token: write
+jobs:
+    publish:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: pnpm/setup@v3
+              with:
+                  version: 12.15.0
+                  install: false
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  registry-url: https://registry.npmjs.org
+            - name: Verify tag matches package version
+              working-directory: packages/vs-update
+              run: node -e "if (process.env.GITHUB_REF_NAME !== 'vs-update-v' + require('./package.json').version) throw new Error('Tag must match package version')"
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm --filter @hyxf/vs-update test
+            - name: Inspect package contents
+              run: npm pack --dry-run
+              working-directory: packages/vs-update
+            - run: npm install --global npm@^11.5.1
+            - run: npm publish --access public
+              working-directory: packages/vs-update

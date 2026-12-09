@@ -14,7 +14,7 @@
     },
     "scripts": {
         "dev": "tsc --watch",
-        "build": "tsc",
+        "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc",
         "test": "pnpm run build && node --test test/*.test.js"
     },
     "engines": {
@@ -28,5 +28,27 @@
     },
     "dependencies": {
         "semver": "^7.8.6"
-    }
+    },
+    "description": "Update checking and VSIX installation for VS Code extensions",
+    "files": [
+        "dist"
+    ],
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/hyxf/xbin.git",
+        "directory": "packages/vs-update"
+    },
+    "bugs": {
+        "url": "https://github.com/hyxf/xbin/issues"
+    },
+    "homepage": "https://github.com/hyxf/xbin/tree/main/packages/vs-update#readme",
+    "publishConfig": {
+        "access": "public"
+    },
+    "keywords": [
+        "vscode",
+        "extension",
+        "updates",
+        "vsix"
+    ]
 }

@@ -6,7 +6,7 @@
 
 ### 1. 添加依赖
 
-本包是私有包，尚未发布。在同一 pnpm 工作区中可使用 `"@hyxf/vs-update": "workspace:*"`；跨工作区接入时，需要将本包作为本地依赖或通过私有包仓库分发，并确保打包时包含它及其运行时依赖。先在本仓库执行 `pnpm --filter @hyxf/vs-update build`。
+发布到 npm 后，在扩展项目中运行 `pnpm add @hyxf/vs-update`。同一 pnpm 工作区内开发时也可使用 `"@hyxf/vs-update": "workspace:*"`，并先执行 `pnpm --filter @hyxf/vs-update build`。确保扩展打包时包含本包及其运行时依赖。
 
 本包输出 ESM，要求 Node.js 22 或更高版本；扩展的构建工具需支持 ESM 依赖，打包时将 `vscode` 设为外部模块。CommonJS 扩展可通过支持 ESM 的打包工具接入，或在支持 ESM 的扩展宿主中使用动态 `import()`；实际发布前需验证 VSIX 包含依赖且能在目标 VS Code 中加载。
 
@@ -152,3 +152,7 @@ SDK 的自动化测试只覆盖部分核心逻辑；接入方应完成上述扩�
 接口必须返回 HTTP 200 和上述结构的 JSON。`schemaVersion` 固定为 `1`，`channel` 固定为 `stable`；`latestVersion` 和可选的 `minimumSupportedVersion` 使用语义化版本，`publishedAt` 使用日期字符串，`compatibility.vscode` 使用有效的 semver 版本范围。`download.sha256` 是 VSIX 内容的 64 位十六进制 SHA-256。除 `minimumSupportedVersion` 外，上例字段均为必需。
 
 `releaseNotes`、`download.url` 和 `download.fileName` 必须与配置和 `latestVersion` 完全匹配：标签使用 `v<版本>`，资源文件名使用 `<assetName>-<版本>.vsix`。组件会在清单 URL 添加或覆盖 `t` 查询参数以避免缓存，服务端需要允许该参数。下载后会核对清单中的 SHA-256；校验和来自清单，调用方须确保清单来源可信。
+
+## 发布维护
+
+发布前更新本包的 `package.json` 版本并提交，运行 `pnpm --filter @hyxf/vs-update test`。推送与版本完全匹配的标签（例如 `vs-update-v0.0.1`）会触发 `.github/workflows/release-vs-update.yml`；该流程构建并测试本包、检查打包内容后发布到 npm。发布前须在 npm 为 `@hyxf/vs-update` 配置该仓库和工作流的 Trusted Publisher，并确认发布权限和版本可用。此流程不发布仓库中的其他包。
